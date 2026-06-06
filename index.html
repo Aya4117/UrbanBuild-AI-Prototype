@@ -1,0 +1,1828 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>UrbanBuild AI — Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          brand:   { 50:'#FFFBEA', 100:'#FEF3C7', 400:'#FACC15', 500:'#F5C518', 600:'#CA9A04', 700:'#92710A' },
+          ink:     { 50:'#F8FAFC', 100:'#F1F5F9', 200:'#E2E8F0', 300:'#CBD5E1', 500:'#64748B', 700:'#334155', 900:'#0F172A' },
+          danger:  { 100:'#FEE2E2', 500:'#EF4444', 700:'#B91C1C' },
+          ok:      { 100:'#DCFCE7', 500:'#22C55E', 700:'#15803D' },
+          warn:    { 100:'#FFEDD5', 500:'#F97316', 700:'#C2410C' },
+        },
+        fontFamily: { sans: ['Inter','ui-sans-serif','system-ui'] },
+        boxShadow: { soft: '0 1px 2px rgba(15,23,42,.06), 0 4px 12px rgba(15,23,42,.05)' }
+      }
+    }
+  }
+</script>
+<style>
+  html,body{font-family:Inter,system-ui,sans-serif;background:#F8FAFC;color:#0F172A}
+  .chip{display:inline-flex;align-items:center;gap:.35rem;padding:.15rem .55rem;border-radius:9999px;font-size:.72rem;font-weight:600}
+  .card{background:#fff;border:1px solid #E2E8F0;border-radius:14px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 4px 12px rgba(15,23,42,.04)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;height:44px;padding:0 1.1rem;border-radius:10px;font-weight:600;font-size:.92rem;transition:.15s}
+  .btn-primary{background:#0F172A;color:#fff}.btn-primary:hover{background:#1E293B}
+  .btn-accent{background:#F5C518;color:#0F172A}.btn-accent:hover{background:#FACC15}
+  .btn-ghost{background:#F1F5F9;color:#0F172A}.btn-ghost:hover{background:#E2E8F0}
+  .btn-danger{background:#EF4444;color:#fff}.btn-danger:hover{background:#DC2626}
+  input,select,textarea{width:100%;height:44px;border:1px solid #E2E8F0;border-radius:10px;padding:0 .9rem;font-size:.95rem;background:#fff}
+  textarea{height:auto;padding:.7rem .9rem}
+  input:focus,select:focus,textarea:focus{outline:2px solid #F5C518;border-color:#F5C518}
+  label{font-size:.8rem;font-weight:600;color:#334155;display:block;margin-bottom:.35rem}
+  .nav-link{display:flex;align-items:center;gap:.7rem;padding:.55rem .8rem;border-radius:10px;color:#334155;font-weight:500;font-size:.92rem;cursor:pointer}
+  .nav-link:hover{background:#F1F5F9;color:#0F172A}
+  .nav-link.active{background:#0F172A;color:#fff}
+  .kbd{font-family:ui-monospace,monospace;font-size:.7rem;background:#F1F5F9;border:1px solid #E2E8F0;border-radius:6px;padding:0 .35rem}
+  .ring-yellow{box-shadow:0 0 0 3px rgba(245,197,24,.35)}
+  .skeleton-bar{height:8px;border-radius:6px;background:linear-gradient(90deg,#E2E8F0,#F1F5F9,#E2E8F0);background-size:200% 100%;animation:sk 1.4s linear infinite}
+  @keyframes sk{0%{background-position:0% 0}100%{background-position:-200% 0}}
+  .dot{width:8px;height:8px;border-radius:9999px;display:inline-block}
+  details>summary{list-style:none;cursor:pointer}
+  details>summary::-webkit-details-marker{display:none}
+  .scroll-thin::-webkit-scrollbar{width:8px;height:8px}.scroll-thin::-webkit-scrollbar-thumb{background:#CBD5E1;border-radius:8px}
+  .fade-in{animation:fi .25s ease-out}
+  @keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+/* ============================================================
+ *  UrbanBuild AI — Single-file clickable prototype
+ *  Covers every use case in the Overall UCD and walks each of
+ *  the four Expanded Use Cases (3.1, 3.4, 3.3, 3.5) step by step.
+ * ============================================================ */
+
+const State = {
+  role: null,           // 'worker' | 'safety' | 'foreman' | 'maintenance' | 'supervisor' | 'inspector' | 'admin'
+  user: { name: 'Daniel Romero', id: 'UBA-44219', site: 'Southbank Tower L3' },
+  hazard: { severity: null, status: 'Open' },
+  asset:  { id: 'EX-104', name: 'Excavator EX-104', booked: false },
+  milestone:{ id: 'M-07', name: 'Level 3 Slab Pour', status: 'In Progress' },
+  checkedIn: false
+};
+
+/* --- tiny icon set (inline SVG) --- */
+const I = (name, cls='w-5 h-5') => {
+  const map = {
+    home:'M3 11l9-8 9 8v10a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2V11Z',
+    tasks:'M9 11l3 3 8-8M5 12a7 7 0 1 0 14 0 7 7 0 0 0-14 0Z',
+    alert:'M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z',
+    user:'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+    shield:'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z',
+    wrench:'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.2 2.2-2.1-2.1 2.3-2.1Z',
+    clipboard:'M9 5h6a2 2 0 0 1 2 2v0H7v0a2 2 0 0 1 2-2Zm-3 2h12v14H6V7Z',
+    map:'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14',
+    bell:'M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 0 0-4-5.7V5a2 2 0 0 0-4 0v.3A6 6 0 0 0 6 11v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 0 1-6 0',
+    check:'M5 13l4 4L19 7',
+    x:'M6 6l12 12M18 6 6 18',
+    arrow:'M5 12h14M13 5l7 7-7 7',
+    back:'M19 12H5M12 19l-7-7 7-7',
+    cam:'M23 19V8a2 2 0 0 0-2-2h-4l-2-3H9L7 6H3a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2ZM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+    pin:'M12 22s7-7.6 7-13a7 7 0 1 0-14 0c0 5.4 7 13 7 13Zm0-10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+    file:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6',
+    chart:'M3 3v18h18M7 14l4-4 4 4 5-6',
+    cog:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm8-3a8 8 0 0 0-.2-1.7l2-1.5-2-3.5-2.4.8a8 8 0 0 0-2.9-1.7L14 2h-4l-.5 2.4a8 8 0 0 0-3 1.7L4.2 5.3l-2 3.5 2 1.5A8 8 0 0 0 4 12c0 .6.1 1.1.2 1.7l-2 1.5 2 3.5 2.4-.8a8 8 0 0 0 2.9 1.7L10 22h4l.5-2.4a8 8 0 0 0 3-1.7l2.3.8 2-3.5-2-1.5c.1-.6.2-1.1.2-1.7Z',
+    logout:'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4m7 14 5-5-5-5m5 5H9',
+    users:'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm14 10v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+    plus:'M12 5v14M5 12h14',
+    history:'M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5',
+    heat:'M3 3h18v18H3z M3 9h18 M3 15h18 M9 3v18 M15 3v18',
+    lock:'M5 11h14v10H5zM8 11V7a4 4 0 1 1 8 0v4',
+    play:'M5 3v18l15-9L5 3Z',
+    eye:'M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12Zm11 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+  };
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="${cls}"><path d="${map[name]||''}"/></svg>`;
+};
+
+/* --- routing --- */
+function go(hash){ location.hash = hash; }
+window.addEventListener('hashchange', render);
+
+/* --- header / shell --- */
+function topbar(){
+  const role = roleLabel();
+  return `
+  <header class="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-ink-200">
+    <div class="max-w-7xl mx-auto px-5 h-16 flex items-center gap-4">
+      <button onclick="go('#/dashboard')" class="flex items-center gap-2">
+        <div class="w-9 h-9 rounded-xl bg-brand-500 grid place-items-center font-extrabold text-ink-900">UB</div>
+        <div class="leading-tight">
+          <div class="font-bold">UrbanBuild AI</div>
+          <div class="text-[11px] text-ink-500 -mt-0.5">Construction Intelligence Platform</div>
+        </div>
+      </button>
+      <div class="ml-auto flex items-center gap-2">
+        <button onclick="go('#/notifications')" class="btn btn-ghost h-10 px-3 relative">
+          ${I('bell','w-5 h-5')}
+          <span class="absolute -top-1 -right-1 bg-danger-500 text-white text-[10px] font-bold rounded-full w-5 h-5 grid place-items-center">3</span>
+        </button>
+        <button onclick="go('#/profile')" class="flex items-center gap-2 pl-2 pr-3 h-10 rounded-xl hover:bg-ink-100">
+          <div class="w-8 h-8 rounded-full bg-ink-900 text-white grid place-items-center text-xs font-bold">${initials(State.user.name)}</div>
+          <div class="text-left leading-tight">
+            <div class="text-sm font-semibold">${State.user.name}</div>
+            <div class="text-[11px] text-ink-500">${role}</div>
+          </div>
+        </button>
+        <button onclick="State.role=null;go('#/')" title="Log out" class="btn btn-ghost h-10 px-3">${I('logout')}</button>
+      </div>
+    </div>
+  </header>`;
+}
+
+function sidebar(active){
+  const items = roleNav();
+  return `
+  <aside class="w-64 shrink-0 hidden md:block">
+    <div class="card p-3 sticky top-20">
+      <div class="px-2 pb-2 text-[11px] uppercase tracking-wider text-ink-500 font-bold">${roleLabel()} workspace</div>
+      ${items.map(it=>`
+        <a onclick="go('${it.href}')" class="nav-link ${active===it.key?'active':''}">${I(it.icon,'w-4 h-4')} ${it.label}</a>
+      `).join('')}
+      <div class="border-t border-ink-200 mt-3 pt-3">
+        <a onclick="go('#/profile')" class="nav-link">${I('user','w-4 h-4')} Update profile</a>
+        <a onclick="go('#/admin')" class="nav-link">${I('cog','w-4 h-4')} Admin / access control</a>
+      </div>
+    </div>
+  </aside>`;
+}
+
+function roleNav(){
+  const base = { worker: [
+        {key:'home',  label:'Dashboard',         icon:'home',  href:'#/dashboard'},
+        {key:'check', label:'Check in to site',  icon:'pin',   href:'#/checkin'},
+        {key:'tasks', label:'Daily task feed',   icon:'tasks', href:'#/tasks'},
+        {key:'hazard',label:'Report a hazard',   icon:'alert', href:'#/hazard/new'},
+      ],
+      safety: [
+        {key:'home',  label:'Safety dashboard',  icon:'shield',href:'#/dashboard'},
+        {key:'haz',   label:'Hazard alerts',     icon:'alert', href:'#/safety/hazards'},
+        {key:'zone',  label:'Restrict zones',    icon:'lock',  href:'#/safety/zones'},
+        {key:'rep',   label:'Incident reports',  icon:'file',  href:'#/safety/reports'},
+      ],
+      foreman: [
+        {key:'home',  label:'Foreman dashboard', icon:'home',  href:'#/dashboard'},
+        {key:'assign',label:'Assign workers',    icon:'users', href:'#/foreman/assign'},
+        {key:'cert',  label:'Verify certs',      icon:'check', href:'#/foreman/cert'},
+      ],
+      maintenance: [
+        {key:'home',  label:'Maintenance dash',  icon:'wrench',href:'#/dashboard'},
+        {key:'alerts',label:'Asset alerts',      icon:'alert', href:'#/maint/alerts'},
+        {key:'assets',label:'Asset registry',    icon:'clipboard',href:'#/maint/assets'},
+        {key:'heat',  label:'Utilisation heatmap',icon:'heat', href:'#/maint/heatmap'},
+      ],
+      supervisor: [
+        {key:'home',  label:'Supervisor dash',   icon:'home',  href:'#/dashboard'},
+        {key:'life',  label:'Project lifecycle', icon:'chart', href:'#/super/lifecycle'},
+        {key:'docs',  label:'Compliance docs',   icon:'file',  href:'#/super/docs'},
+      ],
+      inspector: [
+        {key:'home',  label:'Inspections',       icon:'eye',   href:'#/dashboard'},
+        {key:'queue', label:'Inspection queue',  icon:'tasks', href:'#/insp/queue'},
+      ],
+      admin: [
+        {key:'home',  label:'Admin dashboard',   icon:'cog',   href:'#/dashboard'},
+        {key:'users', label:'User access',       icon:'users', href:'#/admin'},
+        {key:'audit', label:'Audit log',         icon:'history',href:'#/admin/audit'},
+      ]
+  };
+  return base[State.role] || base.worker;
+}
+
+function roleLabel(){
+  return {worker:'Site Worker', safety:'Safety Officer', foreman:'Trade Foreman',
+          maintenance:'Maintenance Manager', supervisor:'Site Supervisor',
+          inspector:'Inspector', admin:'UBA Administrator'}[State.role] || 'Guest';
+}
+function initials(n){ return n.split(' ').map(p=>p[0]).slice(0,2).join('').toUpperCase(); }
+
+/* ============================================================
+ *  SCREENS
+ * ============================================================ */
+
+/* --- Login --- */
+function ScreenLogin(){
+  return `
+  <div class="min-h-screen grid md:grid-cols-2">
+    <div class="hidden md:flex flex-col justify-between p-12 bg-ink-900 text-white relative overflow-hidden">
+      <div class="absolute inset-0 opacity-30" style="background:radial-gradient(800px 400px at 80% 10%, #F5C518 0%, transparent 60%), radial-gradient(600px 300px at 10% 90%, #F97316 0%, transparent 60%)"></div>
+      <div class="relative z-10 flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-brand-500 grid place-items-center font-extrabold text-ink-900 text-lg">UB</div>
+        <div>
+          <div class="font-extrabold text-lg leading-tight">UrbanBuild AI</div>
+          <div class="text-xs text-ink-300">Construction Intelligence Platform</div>
+        </div>
+      </div>
+      <div class="relative z-10">
+        <h1 class="text-4xl font-extrabold leading-tight">Safer sites.<br/>Smarter schedules.<br/><span class="text-brand-500">One Living Ledger.</span></h1>
+        <p class="text-ink-300 mt-4 max-w-md">UBA unifies worker check-in, predictive maintenance, hazard lifecycle, and compliance milestones into a single role-aware platform.</p>
+        <div class="grid grid-cols-3 gap-3 mt-8 max-w-md">
+          <div class="card !bg-white/10 !border-white/10 p-3"><div class="text-brand-500 font-extrabold text-2xl">42%</div><div class="text-xs text-ink-300">fewer incidents</div></div>
+          <div class="card !bg-white/10 !border-white/10 p-3"><div class="text-brand-500 font-extrabold text-2xl">18d</div><div class="text-xs text-ink-300">avg. schedule saved</div></div>
+          <div class="card !bg-white/10 !border-white/10 p-3"><div class="text-brand-500 font-extrabold text-2xl">99.3%</div><div class="text-xs text-ink-300">uptime SLA</div></div>
+        </div>
+      </div>
+      <div class="relative z-10 text-xs text-ink-300">© 2026 UrbanBuild AI — PGRD Sprint Prototype</div>
+    </div>
+    <div class="flex items-center justify-center p-8">
+      <div class="card p-8 w-full max-w-md">
+        <div class="text-xs font-bold text-brand-700 bg-brand-100 inline-block px-2 py-0.5 rounded-full">Sign in</div>
+        <h2 class="text-2xl font-extrabold mt-3">Welcome back</h2>
+        <p class="text-sm text-ink-500 mt-1">Select your role to access the workspace tailored to you.</p>
+
+        <div class="mt-6 space-y-4">
+          <div>
+            <label>Email or worker ID</label>
+            <input value="daniel.romero@urbanbuild.ai"/>
+          </div>
+          <div>
+            <label>Password</label>
+            <input type="password" value="••••••••••"/>
+          </div>
+          <div>
+            <label>Role</label>
+            <select id="roleSel">
+              <option value="worker">Site Worker</option>
+              <option value="safety">Safety Officer</option>
+              <option value="foreman">Trade Foreman</option>
+              <option value="maintenance">Maintenance Manager</option>
+              <option value="supervisor">Site Supervisor</option>
+              <option value="inspector">Inspector</option>
+              <option value="admin">UBA Administrator</option>
+            </select>
+          </div>
+          <button class="btn btn-accent w-full" onclick="State.role=document.getElementById('roleSel').value;go('#/dashboard')">Sign in ${I('arrow','w-4 h-4')}</button>
+          <div class="flex items-center justify-between text-xs text-ink-500">
+            <a onclick="go('#/register')" class="cursor-pointer hover:text-ink-900 font-semibold">Register profile</a>
+            <a class="cursor-pointer hover:text-ink-900">Forgot password?</a>
+          </div>
+        </div>
+
+        <div class="mt-6 pt-5 border-t border-ink-200 text-[11px] text-ink-500">
+          Prototype build — no real authentication. Role selector switches the entire workspace.
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* --- Register --- */
+function ScreenRegister(){
+  return shell('home', `
+    <div class="max-w-2xl">
+      ${pageHeader('Register profile','UCD: Register Profile')}
+      <div class="card p-6 space-y-4">
+        <div class="grid grid-cols-2 gap-4">
+          <div><label>Full name</label><input value="Daniel Romero"/></div>
+          <div><label>Worker ID</label><input value="UBA-44219"/></div>
+          <div><label>Email</label><input value="daniel.romero@urbanbuild.ai"/></div>
+          <div><label>Mobile</label><input value="+61 412 003 991"/></div>
+          <div><label>White Card #</label><input value="WC-VIC-83142"/></div>
+          <div><label>Induction reference</label><input value="IND-2026-447"/></div>
+          <div class="col-span-2"><label>Trade / specialisation</label>
+            <select><option>Concrete & formwork</option><option>Steel fixing</option><option>Electrical</option></select>
+          </div>
+        </div>
+        <div class="flex gap-3">
+          <button class="btn btn-accent" onclick="go('#/dashboard')">Create profile</button>
+          <button class="btn btn-ghost" onclick="go('#/')">Cancel</button>
+        </div>
+      </div>
+    </div>
+  `);
+}
+
+/* --- Dashboards (role-aware) --- */
+function ScreenDashboard(){
+  switch(State.role){
+    case 'safety':      return DashSafety();
+    case 'foreman':     return DashForeman();
+    case 'maintenance': return DashMaintenance();
+    case 'supervisor':  return DashSupervisor();
+    case 'inspector':   return DashInspector();
+    case 'admin':       return DashAdmin();
+    default:            return DashWorker();
+  }
+}
+
+function DashWorker(){
+  return shell('home', `
+    ${pageHeader('Good afternoon, '+State.user.name.split(' ')[0],
+       State.checkedIn ? 'You are checked in at '+State.user.site : 'You are not checked in yet')}
+
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-brand-700 bg-brand-100 inline-block px-2 py-0.5 rounded-full">Today</div>
+            <h3 class="font-bold text-lg mt-1">${State.user.site} — Zone B</h3>
+            <div class="text-sm text-ink-500">Shift 06:30 – 15:00 · Foreman: M. Kovac</div>
+          </div>
+          ${State.checkedIn
+            ? `<span class="chip bg-ok-100 text-ok-700"><span class="dot bg-ok-500"></span> Checked in</span>`
+            : `<button class="btn btn-accent" onclick="go('#/checkin')">${I('pin','w-4 h-4')} Check in</button>`}
+        </div>
+        <div class="grid grid-cols-3 gap-3 mt-5">
+          ${stat('Today’s tasks','7','tasks')}
+          ${stat('Open hazards','2','alert')}
+          ${stat('Cert expiring','120d','shield')}
+        </div>
+      </div>
+      <div class="card p-5">
+        <h3 class="font-bold">Quick actions</h3>
+        <div class="mt-3 grid gap-2">
+          <button class="btn btn-ghost justify-start" onclick="go('#/hazard/new')">${I('alert','w-4 h-4')} Report a hazard</button>
+          <button class="btn btn-ghost justify-start" onclick="go('#/tasks')">${I('tasks','w-4 h-4')} Open task feed</button>
+          <button class="btn btn-ghost justify-start" onclick="go('#/profile')">${I('user','w-4 h-4')} Update profile</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid lg:grid-cols-2 gap-5 mt-5">
+      <div class="card p-5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold">Recent alerts</h3>
+          <a onclick="go('#/notifications')" class="text-sm text-brand-700 font-semibold cursor-pointer">View all</a>
+        </div>
+        ${alertRow('Hazard','Exposed rebar on L2 north','warn','2m ago')}
+        ${alertRow('Asset','Excavator EX-104 — vibration high','danger','14m ago')}
+        ${alertRow('Schedule','Concrete pour pushed to 14:00','ok','1h ago')}
+      </div>
+      <div class="card p-5">
+        <h3 class="font-bold">Site map</h3>
+        <div class="mt-3 rounded-xl overflow-hidden border border-ink-200 aspect-[16/10] relative" style="background:linear-gradient(135deg,#1F2937,#0F172A)">
+          ${siteMapSVG()}
+        </div>
+      </div>
+    </div>
+  `);
+}
+
+function DashSafety(){
+  return shell('home', `
+    ${pageHeader('Safety Operations','Hazard lifecycle, zone restrictions and incident reporting')}
+    <div class="grid lg:grid-cols-4 gap-4 mb-5">
+      ${kpi('Open hazards','12','+3','danger')}
+      ${kpi('High severity','3','-1','warn')}
+      ${kpi('Resolved (7d)','41','+12','ok')}
+      ${kpi('Avg. close time','3.8h','-0.4h','ok')}
+    </div>
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold">Active hazard alerts</h3>
+          <button class="btn btn-ghost h-9 px-3" onclick="go('#/safety/hazards')">Open queue</button>
+        </div>
+        ${hazardRow('H-2031','Exposed rebar','Level 2 — North','High','New')}
+        ${hazardRow('H-2030','Wet floor near lift core','Level 1 — Core','Medium','Investigating')}
+        ${hazardRow('H-2029','Loose scaffolding bolt','Level 3 — East','High','Awaiting approval')}
+        ${hazardRow('H-2028','Cable trip risk','Site Office','Low','Monitoring')}
+      </div>
+      <div class="card p-5">
+        <h3 class="font-bold">Compliance heat</h3>
+        <div class="mt-3 grid grid-cols-7 gap-1">
+          ${Array.from({length:49}).map((_,i)=>{
+            const h = [0,1,2,3,4][Math.floor(Math.random()*5)];
+            const c = ['#DCFCE7','#FEF3C7','#FFEDD5','#FEE2E2','#FCA5A5'][h];
+            return `<div style="background:${c};aspect-ratio:1;border-radius:4px"></div>`
+          }).join('')}
+        </div>
+        <div class="text-xs text-ink-500 mt-3">Past 7 weeks · darker = more incidents</div>
+      </div>
+    </div>
+  `);
+}
+
+function DashForeman(){
+  return shell('home', `
+    ${pageHeader('Trade Foreman','Crew assignment and credential verification')}
+    <div class="grid lg:grid-cols-4 gap-4 mb-5">
+      ${kpi('Workers on site','48','+4','ok')}
+      ${kpi('Open assignments','6','+1','warn')}
+      ${kpi('Cert expiring','3','—','warn')}
+      ${kpi('Today’s completions','18','+5','ok')}
+    </div>
+    <div class="grid lg:grid-cols-2 gap-5">
+      <div class="card p-5">
+        <h3 class="font-bold">Awaiting assignment</h3>
+        ${assignRow('H-2031','Exposed rebar — L2 N','Concrete')}
+        ${assignRow('H-2029','Loose scaffolding bolt','Scaffolder')}
+        ${assignRow('T-9081','Inspection prep — L3','General')}
+        <button class="btn btn-accent mt-4" onclick="go('#/foreman/assign')">${I('users','w-4 h-4')} Open assignment board</button>
+      </div>
+      <div class="card p-5">
+        <h3 class="font-bold">Credential warnings</h3>
+        ${certRow('Daniel Romero','White Card','expires in 12d','warn')}
+        ${certRow('A. Sundar','Working at Heights','expires in 4d','danger')}
+        ${certRow('R. Patel','First Aid','OK','ok')}
+      </div>
+    </div>
+  `);
+}
+
+function DashMaintenance(){
+  return shell('home', `
+    ${pageHeader('Maintenance Operations','Predictive scheduling for site assets')}
+    <div class="grid lg:grid-cols-4 gap-4 mb-5">
+      ${kpi('Active assets','86','+2','ok')}
+      ${kpi('Flagged by AI','7','+3','warn')}
+      ${kpi('Critical alerts','2','+1','danger')}
+      ${kpi('Avoided downtime (mo)','142h','+22h','ok')}
+    </div>
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold">Flagged assets (Living Ledger)</h3>
+          <button class="btn btn-ghost h-9 px-3" onclick="go('#/maint/alerts')">All alerts</button>
+        </div>
+        ${assetRow('EX-104','Excavator EX-104','Vibration ↑ 38%','High','#/maint/asset/EX-104')}
+        ${assetRow('CR-22','Tower Crane CR-22','Hydraulic pressure drift','Medium','#/maint/asset/EX-104')}
+        ${assetRow('GEN-3','Generator GEN-3','Engine hours > 1,200','Medium','#/maint/asset/EX-104')}
+        ${assetRow('LF-8','Forklift LF-8','Battery anomaly','Low','#/maint/asset/EX-104')}
+      </div>
+      <div class="card p-5">
+        <h3 class="font-bold">Maintenance load (7d)</h3>
+        ${sparkline()}
+        <div class="text-xs text-ink-500 mt-2">Forecast 12% under capacity — book early.</div>
+      </div>
+    </div>
+  `);
+}
+
+function DashSupervisor(){
+  return shell('home', `
+    ${pageHeader('Site Supervisor','Project lifecycle and milestone readiness')}
+    <div class="grid lg:grid-cols-4 gap-4 mb-5">
+      ${kpi('Milestones','24','—','ok')}
+      ${kpi('Ready for inspection','3','+2','warn')}
+      ${kpi('Defects open','5','-1','warn')}
+      ${kpi('Schedule variance','+1.3d','+0.2d','warn')}
+    </div>
+    <div class="grid lg:grid-cols-2 gap-5">
+      <div class="card p-5">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold">Lifecycle</h3>
+          <button class="btn btn-ghost h-9 px-3" onclick="go('#/super/lifecycle')">Open module</button>
+        </div>
+        ${msRow('M-05','L1 Formwork','Approved','ok')}
+        ${msRow('M-06','L2 Slab Pour','Approved','ok')}
+        ${msRow('M-07','L3 Slab Pour','Ready','warn','#/super/milestone/M-07')}
+        ${msRow('M-08','Façade Anchors','In progress','ok')}
+      </div>
+      <div class="card p-5">
+        <h3 class="font-bold">Recent compliance packets</h3>
+        ${packetRow('CP-M07-01','L3 Slab Pour','Generated · 12m ago','warn')}
+        ${packetRow('CP-M06-03','L2 Slab Pour','Sent · 1d ago','ok')}
+        ${packetRow('CP-M05-02','L1 Formwork','Sent · 5d ago','ok')}
+      </div>
+    </div>
+  `);
+}
+
+function DashInspector(){
+  return shell('home', `
+    ${pageHeader('Inspections','Pending and recent inspections')}
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <h3 class="font-bold">Pending requests</h3>
+        ${inspRow('IR-1124','Southbank Tower L3 — Slab pour','Today 14:00','High')}
+        ${inspRow('IR-1118','Docklands Stage A — Façade','Tomorrow 10:00','Medium')}
+        ${inspRow('IR-1109','Riverside — Foundation','Thu 09:00','Low')}
+      </div>
+      <div class="card p-5">
+        <h3 class="font-bold">This week</h3>
+        ${kpi('Completed','9','+3','ok')}
+        <div class="mt-3">${kpi('Pass rate','88%','+4%','ok')}</div>
+      </div>
+    </div>
+  `);
+}
+
+function DashAdmin(){
+  return shell('home', `
+    ${pageHeader('Administrator','System configuration, user access, audit')}
+    <div class="grid lg:grid-cols-4 gap-4 mb-5">
+      ${kpi('Users','312','+6','ok')}
+      ${kpi('Sites','7','—','ok')}
+      ${kpi('Failed logins (24h)','4','—','warn')}
+      ${kpi('System health','99.3%','—','ok')}
+    </div>
+    ${ScreenAdminBody()}
+  `);
+}
+
+/* --- Notifications --- */
+function ScreenNotifications(){
+  return shell('home', `
+    ${pageHeader('Notifications','UCD: Notify Subcontractors, system alerts')}
+    <div class="card divide-y divide-ink-200">
+      ${noteRow('Hazard H-2031 assigned to you','A. Sundar · 2 min ago','danger')}
+      ${noteRow('Excavator EX-104 maintenance booked 14:00–16:00','Maintenance · 12 min ago','warn')}
+      ${noteRow('Milestone M-07 compliance packet ready','Supervisor · 1 h ago','ok')}
+      ${noteRow('Your White Card expires in 12 days','System · 3 h ago','warn')}
+      ${noteRow('Inspection IR-1124 confirmed for today 14:00','Inspector · 5 h ago','ok')}
+    </div>
+  `);
+}
+
+/* --- Profile (Update profile UC) --- */
+function ScreenProfile(){
+  return shell('home', `
+    <div class="max-w-3xl">
+      ${pageHeader('Update profile','UCD: Update Profile')}
+      <div class="card p-6">
+        <div class="flex items-center gap-4">
+          <div class="w-16 h-16 rounded-2xl bg-ink-900 text-white grid place-items-center font-bold text-xl">${initials(State.user.name)}</div>
+          <div>
+            <div class="font-bold text-lg">${State.user.name}</div>
+            <div class="text-sm text-ink-500">${State.user.id} · ${roleLabel()}</div>
+          </div>
+          <span class="chip bg-ok-100 text-ok-700 ml-auto"><span class="dot bg-ok-500"></span>Verified</span>
+        </div>
+        <div class="grid grid-cols-2 gap-4 mt-6">
+          <div><label>Display name</label><input value="${State.user.name}"/></div>
+          <div><label>Email</label><input value="daniel.romero@urbanbuild.ai"/></div>
+          <div><label>Mobile</label><input value="+61 412 003 991"/></div>
+          <div><label>Emergency contact</label><input value="Maria Romero — +61 401 558 220"/></div>
+          <div><label>White Card #</label><input value="WC-VIC-83142"/></div>
+          <div><label>Induction reference</label><input value="IND-2026-447"/></div>
+        </div>
+        <div class="flex gap-3 mt-6">
+          <button class="btn btn-accent" onclick="toast('Profile updated');go('#/dashboard')">Save changes</button>
+          <button class="btn btn-ghost" onclick="go('#/dashboard')">Cancel</button>
+        </div>
+      </div>
+    </div>
+  `);
+}
+
+/* ============================================================
+ *  EXPANDED USE CASE 1 — Check In to Site (Topic 3.1)
+ *  Step-by-step screens
+ * ============================================================ */
+function ScreenCheckin(){
+  return shell('check', `
+    ${pageHeader('Check in to site','Expanded UC 3.1 — Step 3 of 6')}
+    ${stepper(['Launch','Choose site','Geofence','Credentials','Confirm','Task feed'], 1)}
+    <div class="grid lg:grid-cols-3 gap-5 mt-4">
+      <div class="card p-6 lg:col-span-2">
+        <div class="text-xs font-bold text-brand-700 bg-brand-100 inline-block px-2 py-0.5 rounded-full">Step 3</div>
+        <h3 class="font-bold text-lg mt-2">Choose a site or zone</h3>
+        <p class="text-sm text-ink-500">The system will start geofencing as soon as you select a destination.</p>
+        <div class="mt-4 space-y-3">
+          ${siteCard('Southbank Tower — Zone B','Level 3 · 0.2 km away','OK')}
+          ${siteCard('Docklands Stage A','Level 1 · 4.6 km away','OK')}
+          ${siteCard('Riverside Yard','Restricted zone — supervisor only','Restricted')}
+        </div>
+        <div class="flex gap-3 mt-6">
+          <button class="btn btn-accent" onclick="go('#/checkin/geofence')">Continue ${I('arrow','w-4 h-4')}</button>
+          <button class="btn btn-ghost" onclick="go('#/dashboard')">Cancel</button>
+        </div>
+      </div>
+      ${asideExpandedUC('Check In to Site (3.1)',[
+        '1. Worker launches UBA app',
+        '2. System shows dashboard',
+        '<b>3. Worker selects site/zone</b>',
+        '4. System initiates geofence',
+        '5. System verifies credentials',
+        '6. Check-in confirmed → task feed'])}
+    </div>
+  `);
+}
+
+function ScreenCheckinGeofence(){
+  return shell('check', `
+    ${pageHeader('Check in to site','Expanded UC 3.1 — Step 4 of 6')}
+    ${stepper(['Launch','Choose site','Geofence','Credentials','Confirm','Task feed'], 2)}
+    <div class="grid lg:grid-cols-3 gap-5 mt-4">
+      <div class="card p-0 lg:col-span-2 overflow-hidden">
+        <div class="aspect-[16/9] relative" style="background:radial-gradient(closest-side at 60% 40%, rgba(34,197,94,.35), transparent), linear-gradient(135deg,#0F172A,#1F2937)">
+          ${siteMapSVG(true)}
+          <div class="absolute bottom-3 left-3 chip bg-ok-100 text-ok-700"><span class="dot bg-ok-500"></span>Inside geofence · Zone B</div>
+        </div>
+        <div class="p-5">
+          <h3 class="font-bold text-lg">Location confirmed</h3>
+          <p class="text-sm text-ink-500">You are within the authorised geofence for <b>Southbank Tower — Zone B</b>.</p>
+          <div class="grid grid-cols-3 gap-3 mt-4">
+            ${stat('GPS accuracy','±3 m','pin')}
+            ${stat('Distance to gate','24 m','map')}
+            ${stat('Time on approach','2 min','history')}
+          </div>
+          <div class="flex gap-3 mt-5">
+            <button class="btn btn-accent" onclick="go('#/checkin/credentials')">Continue ${I('arrow','w-4 h-4')}</button>
+            <button class="btn btn-ghost" onclick="go('#/checkin/exception/outzone')">Simulate: outside zone</button>
+          </div>
+        </div>
+      </div>
+      ${asideExpandedUC('Check In to Site (3.1)',[
+        '1. Worker launches UBA app',
+        '2. System shows dashboard',
+        '3. Worker selects site/zone',
+        '<b>4. System initiates geofence</b>',
+        '5. System verifies credentials',
+        '6. Check-in confirmed → task feed'])}
+    </div>
+  `);
+}
+
+function ScreenCheckinCreds(){
+  return shell('check', `
+    ${pageHeader('Check in to site','Expanded UC 3.1 — Step 5 of 6')}
+    ${stepper(['Launch','Choose site','Geofence','Credentials','Confirm','Task feed'], 3)}
+    <div class="grid lg:grid-cols-3 gap-5 mt-4">
+      <div class="card p-6 lg:col-span-2">
+        <h3 class="font-bold text-lg">Credential & induction check</h3>
+        <p class="text-sm text-ink-500">The UBA system is verifying your digital profile.</p>
+        <div class="mt-5 space-y-3">
+          ${credRow('White Card (WC-VIC-83142)','Valid until 2027-03-12','ok')}
+          ${credRow('Site induction (Southbank Tower)','Completed 2026-04-02','ok')}
+          ${credRow('Working at Heights','Valid until 2026-09-08','ok')}
+          ${credRow('Zone B authorisation','Approved','ok')}
+        </div>
+        <div class="flex gap-3 mt-6">
+          <button class="btn btn-accent" onclick="go('#/checkin/confirm')">Continue ${I('arrow','w-4 h-4')}</button>
+          <button class="btn btn-ghost" onclick="go('#/checkin/exception/cert')">Simulate: cert expired</button>
+        </div>
+      </div>
+      ${asideExpandedUC('Check In to Site (3.1)',[
+        '1. Worker launches UBA app',
+        '2. System shows dashboard',
+        '3. Worker selects site/zone',
+        '4. System initiates geofence',
+        '<b>5. System verifies credentials</b>',
+        '6. Check-in confirmed → task feed'])}
+    </div>
+  `);
+}
+
+function ScreenCheckinConfirm(){
+  State.checkedIn = true;
+  return shell('check', `
+    ${pageHeader('Check in to site','Expanded UC 3.1 — Step 6 of 6')}
+    ${stepper(['Launch','Choose site','Geofence','Credentials','Confirm','Task feed'], 5)}
+    <div class="grid lg:grid-cols-3 gap-5 mt-4">
+      <div class="card p-6 lg:col-span-2 text-center">
+        <div class="mx-auto w-16 h-16 rounded-full bg-ok-100 text-ok-700 grid place-items-center">${I('check','w-8 h-8')}</div>
+        <h3 class="font-bold text-2xl mt-3">Check-in confirmed</h3>
+        <p class="text-sm text-ink-500">Logged at <b>${new Date().toLocaleTimeString()}</b> · Southbank Tower — Zone B</p>
+        <div class="grid grid-cols-3 gap-3 mt-6 text-left">
+          ${stat('Shift start','06:30','history')}
+          ${stat('Foreman','M. Kovac','user')}
+          ${stat('Tasks today','7','tasks')}
+        </div>
+        <div class="flex gap-3 mt-6 justify-center">
+          <button class="btn btn-accent" onclick="go('#/tasks')">View task feed ${I('arrow','w-4 h-4')}</button>
+          <button class="btn btn-ghost" onclick="go('#/dashboard')">Back to dashboard</button>
+        </div>
+      </div>
+      ${asideExpandedUC('Check In to Site (3.1)',[
+        '1. Worker launches UBA app',
+        '2. System shows dashboard',
+        '3. Worker selects site/zone',
+        '4. System initiates geofence',
+        '5. System verifies credentials',
+        '<b>6. Check-in confirmed → task feed</b>'])}
+    </div>
+  `);
+}
+
+function ScreenCheckinException(kind){
+  const info = kind==='outzone'
+    ? {title:'You are not within the authorised site zone',
+       body:'Please approach the designated entry point at Gate 2. The geofence will re-validate automatically.',
+       code:'EX 6.1'}
+    : {title:'Check-in denied: credential is not valid',
+       body:'Your Working at Heights certification has expired (2026-05-30). Contact your foreman to refresh credentials.',
+       code:'EX 7.1'};
+  return shell('check', `
+    ${pageHeader('Check-in exception','Expanded UC 3.1 — Exception flow')}
+    <div class="card p-6 max-w-2xl border-danger-500/30">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-danger-100 text-danger-700 grid place-items-center">${I('alert')}</div>
+        <div class="flex-1">
+          <div class="text-xs font-bold text-danger-700">${info.code}</div>
+          <h3 class="font-bold text-lg">${info.title}</h3>
+          <p class="text-sm text-ink-500 mt-1">${info.body}</p>
+        </div>
+      </div>
+      <div class="flex gap-3 mt-5">
+        <button class="btn btn-accent" onclick="go('#/checkin')">Try again</button>
+        <button class="btn btn-ghost" onclick="go('#/dashboard')">Back</button>
+      </div>
+    </div>
+  `);
+}
+
+function ScreenTasks(){
+  return shell('tasks', `
+    ${pageHeader('Daily task feed','UCD: Receive Task Feed')}
+    <div class="grid gap-3">
+      ${taskRow('T-9081','Inspect formwork on L3 north','06:45','High')}
+      ${taskRow('T-9082','Assist concrete pour Zone B','08:00','Medium')}
+      ${taskRow('T-9083','Tidy lay-down area near gate 2','11:00','Low')}
+      ${taskRow('T-9084','Toolbox talk: working at heights','12:30','Info')}
+    </div>
+  `);
+}
+
+/* ============================================================
+ *  EXPANDED USE CASE 2 — Report and Manage Hazard (Topic 3.4)
+ * ============================================================ */
+function ScreenHazardNew(){
+  return shell('hazard', `
+    ${pageHeader('Report a hazard','Expanded UC 3.4 — Step 2 of 13')}
+    ${stepper(['Detect','Submit','Validate','Process','Review','Assess','Assign','Resolve','Approve','Close'], 1)}
+    <div class="grid lg:grid-cols-3 gap-5 mt-4">
+      <div class="card p-6 lg:col-span-2">
+        <h3 class="font-bold text-lg">New hazard report</h3>
+        <p class="text-sm text-ink-500">Provide as much detail as possible — the system will validate before notifying the safety team.</p>
+        <div class="grid grid-cols-2 gap-4 mt-4">
+          <div class="col-span-2"><label>Title</label><input value="Exposed rebar near east stair core"/></div>
+          <div><label>Location</label><input value="Southbank Tower — L2 North"/></div>
+          <div><label>Hazard type</label>
+            <select><option>Trip / fall</option><option selected>Sharp object / impalement</option><option>Electrical</option><option>Chemical</option></select>
+          </div>
+          <div class="col-span-2"><label>Description</label>
+            <textarea rows="3">Approx. 6 lengths of vertical rebar uncapped near the east stair core. High foot traffic during pour.</textarea>
+          </div>
+          <div class="col-span-2"><label>Evidence</label>
+            <div class="border-2 border-dashed border-ink-200 rounded-xl p-6 text-center text-ink-500">
+              ${I('cam','w-6 h-6 mx-auto')}
+              <div class="text-sm mt-2">Tap to attach photo · 1 attached</div>
+              <div class="chip bg-ink-100 text-ink-700 mt-2">IMG_2031.jpg · 1.4 MB</div>
+            </div>
+          </div>
+        </div>
+        <div class="flex gap-3 mt-6">
+          <button class="btn btn-accent" onclick="go('#/hazard/submitted')">Submit report</button>
+          <button class="btn btn-ghost" onclick="go('#/dashboard')">Cancel</button>
+        </div>
+      </div>
+      ${asideExpandedUC('Report and Manage Hazard (3.4)', [
+        '1. Worker detects hazard',
+        '<b>2. Worker submits report (photo)</b>',
+        '3. System validates report',
+        '4. System processes (alerts, 3D, IR)',
+        '5. Safety Officer reviews',
+        '6. Officer assesses severity',
+        '7. System evaluates → restrict/monitor',
+        '8. Foreman verifies certification',
+        '9. Officer investigates root cause',
+        '10. Foreman assigns worker',
+        '11. Worker resolves',
+        '12. Officer approves resolution',
+        '13. System logs closure'])}
+    </div>
+  `);
+}
+
+function ScreenHazardSubmitted(){
+  State.hazard.status = 'Validated';
+  return shell('hazard', `
+    ${pageHeader('Hazard submitted','Expanded UC 3.4 — Steps 3–4')}
+    ${stepper(['Detect','Submit','Validate','Process','Review','Assess','Assign','Resolve','Approve','Close'], 3)}
+    <div class="card p-6 max-w-3xl">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-xl bg-ok-100 text-ok-700 grid place-items-center">${I('check','w-6 h-6')}</div>
+        <div>
+          <div class="text-xs font-bold text-ok-700">Validated</div>
+          <div class="font-bold text-lg">Report H-2031 received</div>
+          <div class="text-sm text-ink-500">Severity will be assessed by the Safety Officer.</div>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-3 mt-5">
+        ${stat('3D zone','Highlighted','map')}
+        ${stat('Alerts sent','Safety, Foreman','bell')}
+        ${stat('Incident report','Pre-filled','file')}
+      </div>
+      <div class="flex gap-3 mt-6">
+        <button class="btn btn-accent" onclick="State.role='safety';go('#/safety/hazards/H-2031')">Open in Safety queue ${I('arrow','w-4 h-4')}</button>
+        <button class="btn btn-ghost" onclick="go('#/dashboard')">Back to dashboard</button>
+      </div>
+    </div>
+  `);
+}
+
+function ScreenSafetyHazards(){
+  return shell('haz', `
+    ${pageHeader('Hazard alerts','UCD: Report Hazard · Generate Incident Report')}
+    <div class="card overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-ink-100 text-ink-700">
+          <tr><th class="text-left p-3">ID</th><th class="text-left p-3">Title</th><th class="text-left p-3">Location</th><th class="text-left p-3">Severity</th><th class="text-left p-3">Status</th><th></th></tr>
+        </thead>
+        <tbody class="divide-y divide-ink-200">
+          ${hazardTr('H-2031','Exposed rebar near east stair core','L2 North','High','New','#/safety/hazards/H-2031')}
+          ${hazardTr('H-2030','Wet floor near lift core','L1 Core','Medium','Investigating','#/safety/hazards/H-2031')}
+          ${hazardTr('H-2029','Loose scaffolding bolt','L3 East','High','Awaiting approval','#/safety/hazards/H-2031')}
+          ${hazardTr('H-2028','Cable trip risk','Site Office','Low','Monitoring','#/safety/hazards/H-2031')}
+        </tbody>
+      </table>
+    </div>
+  `);
+}
+
+function ScreenSafetyHazardDetail(){
+  return shell('haz', `
+    ${pageHeader('H-2031 — Exposed rebar','Expanded UC 3.4 — Steps 5–7')}
+    ${stepper(['Detect','Submit','Validate','Process','Review','Assess','Assign','Resolve','Approve','Close'], 5)}
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold">Hazard detail</h3>
+          <span class="chip bg-danger-100 text-danger-700"><span class="dot bg-danger-500"></span>High severity (proposed)</span>
+        </div>
+        <div class="mt-3 aspect-[16/9] rounded-xl border border-ink-200 overflow-hidden relative" style="background:linear-gradient(135deg,#0F172A,#1F2937)">
+          ${siteMapSVG(false,true)}
+          <div class="absolute bottom-3 left-3 chip bg-brand-100 text-brand-700">Highlighted on 3D model · L2 North</div>
+        </div>
+        <div class="grid grid-cols-2 gap-4 mt-4">
+          <div><label>Assess severity</label>
+            <select id="sevSel">
+              <option>Low</option><option>Medium</option><option selected>High</option>
+            </select>
+          </div>
+          <div><label>Recommended action</label>
+            <select><option>Restrict zone access</option><option>Monitor</option></select>
+          </div>
+          <div class="col-span-2"><label>Root-cause note</label>
+            <textarea rows="2">Form-crew left vertical rebar uncapped after pour prep — caps in store.</textarea>
+          </div>
+        </div>
+        <div class="flex gap-3 mt-5">
+          <button class="btn btn-accent" onclick="go('#/safety/hazards/H-2031/assign')">Send to Foreman ${I('arrow','w-4 h-4')}</button>
+          <button class="btn btn-ghost" onclick="go('#/safety/zones')">Restrict zone</button>
+          <button class="btn btn-ghost" onclick="go('#/safety/reports')">View incident report</button>
+        </div>
+      </div>
+      ${asideExpandedUC('Report and Manage Hazard (3.4)',[
+        '1. Worker detects','2. Worker submits','3. Validate','4. Process',
+        '<b>5. Officer reviews</b>','<b>6. Officer assesses severity</b>','<b>7. System evaluates</b>',
+        '8. Foreman verifies cert','9. Investigate root cause','10. Foreman assigns',
+        '11. Worker resolves','12. Officer approves','13. System closes'])}
+    </div>
+  `);
+}
+
+function ScreenHazardAssign(){
+  return shell('haz', `
+    ${pageHeader('Assign worker — H-2031','Expanded UC 3.4 — Steps 8–10')}
+    ${stepper(['Detect','Submit','Validate','Process','Review','Assess','Assign','Resolve','Approve','Close'], 7)}
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <h3 class="font-bold">Available workers (certification verified)</h3>
+        ${workerRow('A. Sundar','Concrete','White Card ✓ · WAH ✓','ok')}
+        ${workerRow('R. Patel','Steel fixing','White Card ✓ · First Aid ✓','ok')}
+        ${workerRow('M. Lee','Concrete','WAH expires 2d','warn')}
+        <div class="flex gap-3 mt-5">
+          <button class="btn btn-accent" onclick="go('#/hazard/resolve')">Assign A. Sundar ${I('arrow','w-4 h-4')}</button>
+          <button class="btn btn-ghost" onclick="go('#/safety/hazards/H-2031')">Back</button>
+        </div>
+      </div>
+      ${asideExpandedUC('Report and Manage Hazard (3.4)',[
+        '1–7 …',
+        '<b>8. Foreman verifies certification</b>',
+        '<b>9. Officer investigates root cause</b>',
+        '<b>10. Foreman assigns worker</b>',
+        '11. Worker resolves','12. Officer approves','13. System closes'])}
+    </div>
+  `);
+}
+
+function ScreenHazardResolve(){
+  return shell('haz', `
+    ${pageHeader('Resolve hazard — H-2031','Expanded UC 3.4 — Steps 11–13')}
+    ${stepper(['Detect','Submit','Validate','Process','Review','Assess','Assign','Resolve','Approve','Close'], 9)}
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <h3 class="font-bold">Resolution log</h3>
+        <ol class="mt-3 space-y-3 text-sm">
+          <li class="flex gap-3"><span class="chip bg-ok-100 text-ok-700">✓</span> A. Sundar accepted the assignment.</li>
+          <li class="flex gap-3"><span class="chip bg-ok-100 text-ok-700">✓</span> Rebar caps installed on 6 verticals.</li>
+          <li class="flex gap-3"><span class="chip bg-ok-100 text-ok-700">✓</span> Photo uploaded as evidence.</li>
+          <li class="flex gap-3"><span class="chip bg-warn-100 text-warn-700">…</span> Awaiting Safety Officer approval.</li>
+        </ol>
+        <div class="flex gap-3 mt-5">
+          <button class="btn btn-accent" onclick="go('#/hazard/closed')">Approve & close ${I('check','w-4 h-4')}</button>
+          <button class="btn btn-ghost" onclick="go('#/safety/hazards/H-2031')">Send back for rework</button>
+        </div>
+      </div>
+      ${asideExpandedUC('Report and Manage Hazard (3.4)',[
+        '… 1–10','<b>11. Worker resolves hazard</b>','<b>12. Officer approves</b>','<b>13. System logs closure</b>'])}
+    </div>
+  `);
+}
+
+function ScreenHazardClosed(){
+  return shell('haz', `
+    ${pageHeader('H-2031 closed','Expanded UC 3.4 — closure logged')}
+    <div class="card p-6 max-w-3xl">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-xl bg-ok-100 text-ok-700 grid place-items-center">${I('check','w-6 h-6')}</div>
+        <div>
+          <div class="text-xs font-bold text-ok-700">Closed</div>
+          <div class="font-bold text-lg">Incident H-2031 logged</div>
+          <div class="text-sm text-ink-500">Living Ledger updated · Incident report archived.</div>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-3 mt-5">
+        ${stat('Time to close','3h 12m','history')}
+        ${stat('Evidence files','4','file')}
+        ${stat('Status','Closed','check')}
+      </div>
+      <div class="flex gap-3 mt-6">
+        <button class="btn btn-ghost" onclick="go('#/safety/hazards')">Back to queue</button>
+        <button class="btn btn-accent" onclick="go('#/safety/reports')">Open incident report</button>
+      </div>
+    </div>
+  `);
+}
+
+function ScreenSafetyZones(){
+  return shell('zone', `
+    ${pageHeader('Restrict zone access','UCD: Restrict Zone Access')}
+    <div class="grid lg:grid-cols-2 gap-5">
+      <div class="card p-5">
+        <h3 class="font-bold">Zone overrides</h3>
+        ${zoneRow('Level 2 — North','Restricted (H-2031)','danger',true)}
+        ${zoneRow('Level 1 — Core','Monitoring','warn',false)}
+        ${zoneRow('Level 3 — East','Open','ok',false)}
+        ${zoneRow('Yard A','Open','ok',false)}
+      </div>
+      <div class="card p-5">
+        <h3 class="font-bold">Simulated 3D model</h3>
+        <div class="mt-3 aspect-[4/3] rounded-xl border border-ink-200 overflow-hidden relative" style="background:linear-gradient(135deg,#0F172A,#1F2937)">
+          ${siteMapSVG(false,true)}
+        </div>
+      </div>
+    </div>
+  `);
+}
+
+function ScreenSafetyReports(){
+  return shell('rep', `
+    ${pageHeader('Incident reports','UCD: Generate Incident Report')}
+    <div class="card p-6 max-w-3xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-xs font-bold text-brand-700 bg-brand-100 inline-block px-2 py-0.5 rounded-full">IR-2031</div>
+          <h3 class="font-bold text-lg mt-1">Incident report — H-2031</h3>
+          <div class="text-sm text-ink-500">Pre-filled from hazard record · ready for export</div>
+        </div>
+        <button class="btn btn-accent">${I('file','w-4 h-4')} Export PDF</button>
+      </div>
+      <div class="mt-4 border border-ink-200 rounded-xl p-5 text-sm leading-6">
+        <p><b>Site:</b> Southbank Tower · <b>Zone:</b> L2 North · <b>Severity:</b> High · <b>Status:</b> Closed</p>
+        <p class="mt-2"><b>Description:</b> Six uncapped vertical rebar identified during pour prep, creating impalement risk in high-traffic area.</p>
+        <p class="mt-2"><b>Actions taken:</b> Zone restricted, foreman assigned A. Sundar, caps installed, evidence captured. Approved by Safety Officer K. Khan.</p>
+        <p class="mt-2"><b>Root cause:</b> Caps in store but not deployed by form-crew. Toolbox topic scheduled.</p>
+      </div>
+    </div>
+  `);
+}
+
+/* ============================================================
+ *  EXPANDED USE CASE 3 — Schedule Predictive Maintenance (3.3)
+ * ============================================================ */
+function ScreenMaintAlerts(){
+  return shell('alerts', `
+    ${pageHeader('Asset alerts','Expanded UC 3.3 — Step 2')}
+    ${stepper(['Login','Open alerts','Asset record','Schedule overlay','Confirm','Notify'], 1)}
+    <div class="card overflow-hidden mt-3">
+      <table class="w-full text-sm">
+        <thead class="bg-ink-100 text-ink-700"><tr>
+          <th class="text-left p-3">Asset</th><th class="text-left p-3">Signal</th><th class="text-left p-3">Severity</th><th class="text-left p-3">AI window</th><th></th>
+        </tr></thead>
+        <tbody class="divide-y divide-ink-200">
+          ${assetTr('EX-104','Excavator EX-104','Vibration +38%','High','Today 14:00–16:00')}
+          ${assetTr('CR-22','Tower Crane CR-22','Hyd. drift','Medium','Thu 09:00–11:00')}
+          ${assetTr('GEN-3','Generator GEN-3','Engine hrs >1200','Medium','Fri 12:00–13:30')}
+          ${assetTr('LF-8','Forklift LF-8','Battery anomaly','Low','Next week')}
+        </tbody>
+      </table>
+    </div>
+  `);
+}
+
+function ScreenAssetDetail(){
+  return shell('alerts', `
+    ${pageHeader('Excavator EX-104','Expanded UC 3.3 — Step 3')}
+    ${stepper(['Login','Open alerts','Asset record','Schedule overlay','Confirm','Notify'], 2)}
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-warn-700 bg-warn-100 inline-block px-2 py-0.5 rounded-full">AI flagged</div>
+            <h3 class="font-bold text-lg mt-1">Live telemetry</h3>
+          </div>
+          <span class="chip bg-danger-100 text-danger-700"><span class="dot bg-danger-500"></span>Vibration +38%</span>
+        </div>
+        <div class="mt-3 grid grid-cols-3 gap-3">
+          ${stat('Vibration','7.8 mm/s','chart')}
+          ${stat('Hyd. pressure','238 bar','chart')}
+          ${stat('Engine hours','3,142','history')}
+        </div>
+        <div class="mt-4 border border-ink-200 rounded-xl p-3">${chartSVG()}</div>
+        <h4 class="font-bold mt-5">Service history</h4>
+        <ul class="mt-2 text-sm space-y-1 text-ink-700">
+          <li>2026-04-12 — Hydraulic seal replacement (vendor)</li>
+          <li>2026-02-02 — 250h scheduled service</li>
+          <li>2025-11-19 — Track tension adjustment</li>
+        </ul>
+        <div class="flex gap-3 mt-5">
+          <button class="btn btn-accent" onclick="go('#/maint/asset/EX-104/schedule')">Open schedule overlay ${I('arrow','w-4 h-4')}</button>
+          <button class="btn btn-ghost" onclick="go('#/maint/alerts')">Back</button>
+        </div>
+      </div>
+      ${asideExpandedUC('Schedule Predictive Maintenance (3.3)',[
+        '1. Manager logs in',
+        '2. Opens Alerts panel',
+        '<b>3. Selects flagged asset</b>',
+        '4. Reviews against site schedule',
+        '5. Confirms window',
+        '6. Adds note → notifications sent'])}
+    </div>
+  `);
+}
+
+function ScreenAssetSchedule(){
+  return shell('alerts', `
+    ${pageHeader('Schedule overlay — EX-104','Expanded UC 3.3 — Step 4')}
+    ${stepper(['Login','Open alerts','Asset record','Schedule overlay','Confirm','Notify'], 3)}
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <h3 class="font-bold">Today's site programme</h3>
+        ${gantt()}
+        <div class="text-xs text-ink-500 mt-2">⚠ AI window 14:00–16:00 clashes with <b>Concrete pour Zone B</b>. Suggested alternative: 16:30–18:30.</div>
+        <div class="flex gap-3 mt-5">
+          <button class="btn btn-accent" onclick="go('#/maint/asset/EX-104/confirm')">Use 16:30–18:30 ${I('arrow','w-4 h-4')}</button>
+          <button class="btn btn-ghost" onclick="go('#/maint/asset/EX-104/confirm')">Force 14:00–16:00</button>
+        </div>
+      </div>
+      ${asideExpandedUC('Schedule Predictive Maintenance (3.3)',[
+        '1. Login','2. Alerts','3. Asset record',
+        '<b>4. Reviews against site schedule</b>',
+        '5. Confirms window','6. Notifications sent'])}
+    </div>
+  `);
+}
+
+function ScreenAssetConfirm(){
+  State.asset.booked = true;
+  return shell('alerts', `
+    ${pageHeader('Booking confirmed — EX-104','Expanded UC 3.3 — Steps 5–6')}
+    <div class="card p-6 max-w-3xl">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-xl bg-ok-100 text-ok-700 grid place-items-center">${I('check','w-6 h-6')}</div>
+        <div>
+          <div class="text-xs font-bold text-ok-700">Booked</div>
+          <div class="font-bold text-lg">Maintenance window 16:30–18:30 today</div>
+          <div class="text-sm text-ink-500">Living Ledger updated · service history appended.</div>
+        </div>
+      </div>
+      <div class="mt-5 grid grid-cols-3 gap-3">
+        ${stat('Crew assigned','VendorOps #4','users')}
+        ${stat('Affected trades','Earthworks, Logistics','bell')}
+        ${stat('Avoided downtime','~9h','history')}
+      </div>
+      <div class="mt-5">
+        <h4 class="font-bold mb-2">Notifications dispatched</h4>
+        <ul class="text-sm space-y-1 text-ink-700">
+          <li>✓ Logistics Coordinator</li>
+          <li>✓ Subcontractor: BedrockCivils Pty Ltd</li>
+          <li>✓ Site Manager</li>
+        </ul>
+      </div>
+      <div class="flex gap-3 mt-6">
+        <button class="btn btn-accent" onclick="go('#/maint/heatmap')">View utilisation heatmap ${I('arrow','w-4 h-4')}</button>
+        <button class="btn btn-ghost" onclick="go('#/dashboard')">Back to dashboard</button>
+      </div>
+    </div>
+  `);
+}
+
+function ScreenMaintAssets(){
+  return shell('assets', `
+    ${pageHeader('Asset registry','UCD: Asset Registry · Update Service History')}
+    <div class="grid lg:grid-cols-3 gap-4">
+      ${assetTile('EX-104','Excavator','3,142h','High')}
+      ${assetTile('CR-22','Tower crane','9,012h','Medium')}
+      ${assetTile('GEN-3','Generator','1,256h','Medium')}
+      ${assetTile('LF-8','Forklift','870h','Low')}
+      ${assetTile('CM-12','Concrete mixer','510h','OK')}
+      ${assetTile('SCF-A','Scaffold set A','—','OK')}
+    </div>
+  `);
+}
+
+function ScreenHeatmap(){
+  return shell('heat', `
+    ${pageHeader('Utilisation heatmap','UCD: Generate Utilization Heat Map')}
+    <div class="card p-5">
+      <div class="grid grid-cols-14 gap-1" style="grid-template-columns:repeat(14,1fr)">
+        ${Array.from({length: 14*8}).map(()=>{
+          const v = Math.random();
+          const c = v<.2?'#DCFCE7':v<.4?'#FEF3C7':v<.65?'#FFEDD5':v<.85?'#FEE2E2':'#FCA5A5';
+          return `<div style="background:${c};aspect-ratio:1;border-radius:4px"></div>`;
+        }).join('')}
+      </div>
+      <div class="flex items-center gap-3 mt-3 text-xs text-ink-500">
+        <span>Low</span>
+        ${['#DCFCE7','#FEF3C7','#FFEDD5','#FEE2E2','#FCA5A5'].map(c=>`<span style="background:${c};width:18px;height:10px;border-radius:3px"></span>`).join('')}
+        <span>High</span>
+      </div>
+    </div>
+  `);
+}
+
+/* ============================================================
+ *  EXPANDED USE CASE 4 — Mark Milestone Ready (Topic 3.5)
+ * ============================================================ */
+function ScreenLifecycle(){
+  return shell('life', `
+    ${pageHeader('Project lifecycle','Expanded UC 3.5 — Step 1')}
+    ${stepper(['Open module','Checklist','Review docs','Validate','Mark ready','Packet','Inspect','Result','Update'], 0)}
+    <div class="card p-5 mt-3">
+      <ol class="relative border-l-2 border-ink-200 pl-6 space-y-5">
+        ${lifeNode('M-05','L1 Formwork','Approved','ok','#')}
+        ${lifeNode('M-06','L2 Slab Pour','Approved','ok','#')}
+        ${lifeNode('M-07','L3 Slab Pour','Ready for inspection','warn','#/super/milestone/M-07')}
+        ${lifeNode('M-08','Façade Anchors','In progress','ok','#')}
+        ${lifeNode('M-09','Services rough-in','Not started','muted','#')}
+      </ol>
+    </div>
+  `);
+}
+
+function ScreenMilestone(){
+  return shell('life', `
+    ${pageHeader('M-07 — L3 Slab Pour','Expanded UC 3.5 — Steps 2–5')}
+    ${stepper(['Open module','Checklist','Review docs','Validate','Mark ready','Packet','Inspect','Result','Update'], 1)}
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <h3 class="font-bold">Readiness checklist</h3>
+        <div class="mt-3 divide-y divide-ink-200">
+          ${chkRow('Concrete pour records','3 files attached','ok')}
+          ${chkRow('Reinforcement inspection','Engineer sign-off','ok')}
+          ${chkRow('Curing log','7-day data captured','ok')}
+          ${chkRow('Defect rectification','1 minor — closed','ok')}
+          ${chkRow('Inspector booking','Pending','warn')}
+        </div>
+        <div class="flex gap-3 mt-5">
+          <button class="btn btn-accent" onclick="go('#/super/milestone/M-07/packet')">Mark milestone ready ${I('arrow','w-4 h-4')}</button>
+          <button class="btn btn-ghost" onclick="go('#/super/docs')">Review documents</button>
+        </div>
+      </div>
+      ${asideExpandedUC('Mark Milestone Ready (3.5)',[
+        '1. Supervisor opens module',
+        '<b>2. System shows checklist</b>',
+        '<b>3. Reviews docs</b>',
+        '<b>4. System validates</b>',
+        '<b>5. Selects \'Mark Ready\'</b>',
+        '6. System compiles packet',
+        '7. Sends inspection request',
+        '8. Inspector inspects',
+        '9. System records result',
+        '10. System updates status'])}
+    </div>
+  `);
+}
+
+function ScreenMilestonePacket(){
+  return shell('life', `
+    ${pageHeader('Compliance packet — M-07','Expanded UC 3.5 — Steps 6–7')}
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-xl bg-ok-100 text-ok-700 grid place-items-center">${I('file','w-6 h-6')}</div>
+          <div>
+            <div class="text-xs font-bold text-ok-700">Generated</div>
+            <div class="font-bold text-lg">CP-M07-01 ready</div>
+            <div class="text-sm text-ink-500">Compliance packet compiled from 12 attachments.</div>
+          </div>
+        </div>
+        <div class="mt-4 grid grid-cols-2 gap-3">
+          ${pkgRow('Pour record','PDF · 1.2 MB')}
+          ${pkgRow('Reo inspection','PDF · 0.8 MB')}
+          ${pkgRow('Curing logs','XLSX · 240 KB')}
+          ${pkgRow('Engineer sign-off','PDF · 0.3 MB')}
+        </div>
+        <div class="flex gap-3 mt-5">
+          <button class="btn btn-accent" onclick="go('#/super/milestone/M-07/request')">Send inspection request ${I('arrow','w-4 h-4')}</button>
+          <button class="btn btn-ghost">Download packet</button>
+        </div>
+      </div>
+      ${asideExpandedUC('Mark Milestone Ready (3.5)',[
+        '… 1–5','<b>6. Packet compiled</b>','7. Request sent','8. Inspect','9. Result','10. Update'])}
+    </div>
+  `);
+}
+
+function ScreenMilestoneRequest(){
+  return shell('life', `
+    ${pageHeader('Inspection request sent','Expanded UC 3.5 — Step 7')}
+    <div class="card p-6 max-w-2xl">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-xl bg-ok-100 text-ok-700 grid place-items-center">${I('check','w-6 h-6')}</div>
+        <div>
+          <div class="text-xs font-bold text-ok-700">Request queued</div>
+          <div class="font-bold text-lg">IR-1124 created</div>
+          <div class="text-sm text-ink-500">Inspector will receive notification within 5 minutes.</div>
+        </div>
+      </div>
+      <div class="mt-5 grid grid-cols-2 gap-3">
+        ${stat('Slot proposed','Today 14:00','history')}
+        ${stat('Inspector','J. Whitman (BPS)','user')}
+      </div>
+      <div class="flex gap-3 mt-6">
+        <button class="btn btn-accent" onclick="State.role='inspector';go('#/insp/queue')">Open as Inspector ${I('arrow','w-4 h-4')}</button>
+        <button class="btn btn-ghost" onclick="go('#/super/lifecycle')">Back to lifecycle</button>
+      </div>
+    </div>
+  `);
+}
+
+function ScreenInspQueue(){
+  return shell('queue', `
+    ${pageHeader('Inspection queue','UCD: Request Inspection')}
+    <div class="card overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-ink-100 text-ink-700"><tr><th class="text-left p-3">ID</th><th class="text-left p-3">Milestone</th><th class="text-left p-3">When</th><th></th></tr></thead>
+        <tbody class="divide-y divide-ink-200">
+          ${inspTr('IR-1124','M-07 · L3 Slab Pour','Today 14:00','#/insp/IR-1124')}
+          ${inspTr('IR-1118','M-04 · Façade panels','Tomorrow 10:00','#/insp/IR-1124')}
+          ${inspTr('IR-1109','M-01 · Foundation','Thu 09:00','#/insp/IR-1124')}
+        </tbody>
+      </table>
+    </div>
+  `);
+}
+
+function ScreenInspResult(){
+  return shell('queue', `
+    ${pageHeader('Inspection — IR-1124','Expanded UC 3.5 — Steps 8–10')}
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <h3 class="font-bold">Record inspection result</h3>
+        <div class="grid grid-cols-2 gap-3 mt-3">
+          <div><label>Outcome</label>
+            <select id="outcomeSel"><option>Pass</option><option>Pass with conditions</option><option>Fail</option></select>
+          </div>
+          <div><label>Defects raised</label><input value="0"/></div>
+          <div class="col-span-2"><label>Notes</label>
+            <textarea rows="3">Slab pour meets specification. Minor surface finish to be reviewed on next visit.</textarea>
+          </div>
+        </div>
+        <div class="flex gap-3 mt-5">
+          <button class="btn btn-accent" onclick="go('#/super/milestone/M-07/done')">Submit result ${I('arrow','w-4 h-4')}</button>
+          <button class="btn btn-ghost" onclick="go('#/insp/queue')">Back</button>
+        </div>
+      </div>
+      ${asideExpandedUC('Mark Milestone Ready (3.5)',[
+        '… 1–7','<b>8. Inspector conducts inspection</b>','<b>9. System records result</b>','<b>10. System updates status</b>'])}
+    </div>
+  `);
+}
+
+function ScreenMilestoneDone(){
+  return shell('life', `
+    ${pageHeader('M-07 approved','Expanded UC 3.5 — Step 10')}
+    <div class="card p-6 max-w-2xl">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-xl bg-ok-100 text-ok-700 grid place-items-center">${I('check','w-6 h-6')}</div>
+        <div>
+          <div class="text-xs font-bold text-ok-700">Status updated</div>
+          <div class="font-bold text-lg">L3 Slab Pour approved</div>
+          <div class="text-sm text-ink-500">Subcontractors notified · payment ready for release.</div>
+        </div>
+      </div>
+      <div class="flex gap-3 mt-6">
+        <button class="btn btn-accent" onclick="State.role='supervisor';go('#/super/lifecycle')">Return to lifecycle</button>
+      </div>
+    </div>
+  `);
+}
+
+function ScreenSuperDocs(){
+  return shell('docs', `
+    ${pageHeader('Compliance documents','UCD: Compile Compliance Packet')}
+    <div class="card overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-ink-100 text-ink-700"><tr><th class="text-left p-3">Document</th><th class="text-left p-3">Milestone</th><th class="text-left p-3">Type</th><th class="text-left p-3">Status</th></tr></thead>
+        <tbody class="divide-y divide-ink-200">
+          ${docTr('Pour Record L3','M-07','PDF','Validated')}
+          ${docTr('Reo Inspection L3','M-07','PDF','Validated')}
+          ${docTr('Curing Logs L3','M-07','XLSX','Validated')}
+          ${docTr('Engineer sign-off','M-07','PDF','Validated')}
+        </tbody>
+      </table>
+    </div>
+  `);
+}
+
+/* ============================================================
+ *  ADMIN
+ * ============================================================ */
+function ScreenAdmin(){ return shell('users', pageHeader('User access control','UCD: User Access Control') + ScreenAdminBody()); }
+function ScreenAdminBody(){
+  return `
+    <div class="grid lg:grid-cols-3 gap-5">
+      <div class="card p-5 lg:col-span-2">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold">Users</h3>
+          <button class="btn btn-accent h-9 px-3">${I('plus','w-4 h-4')} New user</button>
+        </div>
+        ${userRow('Daniel Romero','Site Worker','Active')}
+        ${userRow('K. Khan','Safety Officer','Active')}
+        ${userRow('M. Kovac','Trade Foreman','Active')}
+        ${userRow('S. Ali','Maintenance Manager','Active')}
+        ${userRow('P. Nguyen','Site Supervisor','Active')}
+        ${userRow('J. Whitman','Inspector','Invited')}
+      </div>
+      <div class="card p-5">
+        <h3 class="font-bold">System</h3>
+        <div class="mt-3 space-y-2 text-sm">
+          ${kvRow('Tenant','UrbanBuild Pty Ltd')}
+          ${kvRow('Environment','Production')}
+          ${kvRow('Region','AU-SE')}
+          ${kvRow('SLA','99.3%')}
+          ${kvRow('Build','2026.06.01-prototype')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function ScreenAudit(){
+  return shell('audit', `
+    ${pageHeader('Audit log','System activity (last 24 hours)')}
+    <div class="card divide-y divide-ink-200">
+      ${audit('14:32','M. Kovac','assigned A. Sundar to H-2031')}
+      ${audit('14:21','K. Khan','set severity HIGH on H-2031')}
+      ${audit('14:14','Daniel R.','submitted hazard H-2031')}
+      ${audit('13:08','S. Ali','booked maintenance EX-104 16:30–18:30')}
+      ${audit('11:45','P. Nguyen','marked M-07 ready for inspection')}
+    </div>
+  `);
+}
+
+function ScreenForemanAssign(){
+  return shell('assign', `
+    ${pageHeader('Assignment board','UCD: Notify Subcontractors')}
+    <div class="grid lg:grid-cols-3 gap-4">
+      ${assignCol('Open',[['H-2031','Exposed rebar','High'],['H-2029','Loose bolt','High']])}
+      ${assignCol('Assigned',[['T-9081','Inspection prep','Medium']])}
+      ${assignCol('Done',[['T-9077','Toolbox talk','Info'],['T-9076','Tidy lay-down','Low']])}
+    </div>
+  `);
+}
+function ScreenForemanCert(){
+  return shell('cert', `
+    ${pageHeader('Verify credentials','UCD: Verify Credentials')}
+    <div class="card divide-y divide-ink-200">
+      ${certRow('Daniel Romero','White Card','expires in 12d','warn')}
+      ${certRow('A. Sundar','Working at Heights','expires in 4d','danger')}
+      ${certRow('R. Patel','First Aid','OK','ok')}
+      ${certRow('M. Lee','WAH','expires in 2d','danger')}
+    </div>
+  `);
+}
+
+/* ============================================================
+ *  shared layout
+ * ============================================================ */
+function shell(active, body){
+  return `${topbar()}
+  <main class="max-w-7xl mx-auto px-5 py-6 flex gap-6 fade-in">
+    ${sidebar(active)}
+    <section class="flex-1 min-w-0">${body}</section>
+  </main>
+  <footer class="max-w-7xl mx-auto px-5 py-8 text-xs text-ink-500 flex justify-between">
+    <div>© 2026 UrbanBuild AI · Sprint Prototype</div>
+    <div>Press <span class="kbd">?</span> for use-case map · <a onclick="go('#/map')" class="cursor-pointer font-semibold text-ink-700">UCD ↔ screens map</a></div>
+  </footer>`;
+}
+
+/* --- USE CASE MAP screen (use this for screenshots) --- */
+function ScreenMap(){
+  const rows = [
+    ['Register Profile','—','Register','#/register'],
+    ['Check In to Site','3.1','Check-in flow (4 steps)','#/checkin'],
+    ['Receive Task Feed','—','Daily task feed','#/tasks'],
+    ['Verify Credentials','—','Credentials screen','#/checkin/credentials'],
+    ['Report Hazard','3.4','Hazard flow (8 steps)','#/hazard/new'],
+    ['Generate Incident Report','—','Incident report','#/safety/reports'],
+    ['Restrict Zone Access','—','Zone overrides','#/safety/zones'],
+    ['Schedule Predictive Maintenance','3.3','Maintenance flow (5 steps)','#/maint/alerts'],
+    ['Update Service History','—','Asset detail','#/maint/asset/EX-104'],
+    ['Notify Subcontractors','—','Notifications','#/notifications'],
+    ['Mark Milestone Ready','3.5','Lifecycle flow (6 steps)','#/super/lifecycle'],
+    ['Compile Compliance Packet','—','Compliance packet','#/super/milestone/M-07/packet'],
+    ['Request Inspection','—','Inspection request','#/super/milestone/M-07/request'],
+    ['Update Profile','—','Profile','#/profile'],
+    ['User Access Control','—','Admin users','#/admin'],
+  ];
+  return shell('home',`
+    ${pageHeader('UCD ↔ Prototype map','Every use case in the Overall UCD with a deep link to the screen that fulfils it')}
+    <div class="card overflow-hidden">
+      <table class="w-full text-sm">
+        <thead class="bg-ink-100 text-ink-700"><tr><th class="text-left p-3">Use Case</th><th class="text-left p-3">Expanded?</th><th class="text-left p-3">Screen</th><th></th></tr></thead>
+        <tbody class="divide-y divide-ink-200">
+          ${rows.map(([a,b,c,d])=>`
+            <tr class="hover:bg-ink-50">
+              <td class="p-3 font-semibold">${a}</td>
+              <td class="p-3">${b==='—'?'<span class="text-ink-500">—</span>':`<span class="chip bg-brand-100 text-brand-700">UC ${b}</span>`}</td>
+              <td class="p-3">${c}</td>
+              <td class="p-3 text-right"><button class="btn btn-ghost h-9 px-3" onclick="go('${d}')">Open ${I('arrow','w-4 h-4')}</button></td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  `);
+}
+
+/* ============================================================
+ *  small UI helpers
+ * ============================================================ */
+function pageHeader(t,s){return `
+  <div class="flex items-center justify-between mb-5">
+    <div><h2 class="text-2xl font-extrabold">${t}</h2><div class="text-sm text-ink-500">${s}</div></div>
+    <button onclick="history.back()" class="btn btn-ghost h-9 px-3">${I('back','w-4 h-4')} Back</button>
+  </div>`;}
+
+function stat(l,v,ic){return `
+  <div class="rounded-xl bg-ink-50 border border-ink-200 p-3">
+    <div class="text-ink-500 text-xs flex items-center gap-1.5">${I(ic,'w-3.5 h-3.5')} ${l}</div>
+    <div class="font-extrabold text-xl mt-0.5">${v}</div>
+  </div>`;}
+
+function kpi(l,v,d,tone){const c={ok:'ok',warn:'warn',danger:'danger'}[tone]||'ok';return `
+  <div class="card p-4">
+    <div class="text-xs text-ink-500">${l}</div>
+    <div class="flex items-end gap-2 mt-1">
+      <div class="font-extrabold text-2xl">${v}</div>
+      <span class="chip bg-${c}-100 text-${c}-700">${d}</span>
+    </div>
+  </div>`;}
+
+function alertRow(t,m,tone,time){const c={ok:'ok',warn:'warn',danger:'danger'}[tone];return `
+  <div class="flex items-center gap-3 py-3 border-t border-ink-200 first-of-type:border-t-0">
+    <div class="w-9 h-9 rounded-lg bg-${c}-100 text-${c}-700 grid place-items-center">${I('alert','w-4 h-4')}</div>
+    <div class="flex-1 min-w-0">
+      <div class="text-xs font-bold text-${c}-700">${t}</div>
+      <div class="text-sm truncate">${m}</div>
+    </div>
+    <div class="text-xs text-ink-500">${time}</div>
+  </div>`;}
+
+function hazardRow(id,t,loc,sev,st){const c=sev==='High'?'danger':sev==='Medium'?'warn':'ok';return `
+  <div class="grid grid-cols-12 items-center py-3 border-t border-ink-200 first-of-type:border-t-0">
+    <div class="col-span-1 font-mono text-xs">${id}</div>
+    <div class="col-span-5 truncate">${t}</div>
+    <div class="col-span-3 text-sm text-ink-500">${loc}</div>
+    <div class="col-span-2"><span class="chip bg-${c}-100 text-${c}-700">${sev}</span></div>
+    <div class="col-span-1 text-right"><button class="btn btn-ghost h-8 px-3 text-xs" onclick="go('#/safety/hazards/H-2031')">Open</button></div>
+  </div>`;}
+
+function hazardTr(id,t,loc,sev,st,href){const c=sev==='High'?'danger':sev==='Medium'?'warn':'ok';return `
+  <tr class="hover:bg-ink-50">
+    <td class="p-3 font-mono text-xs">${id}</td>
+    <td class="p-3 font-semibold">${t}</td>
+    <td class="p-3 text-ink-500">${loc}</td>
+    <td class="p-3"><span class="chip bg-${c}-100 text-${c}-700">${sev}</span></td>
+    <td class="p-3 text-ink-500">${st}</td>
+    <td class="p-3 text-right"><button class="btn btn-ghost h-8 px-3 text-xs" onclick="go('${href}')">Open</button></td>
+  </tr>`;}
+
+function assetRow(id,t,sig,sev,href){const c=sev==='High'?'danger':sev==='Medium'?'warn':'ok';return `
+  <div class="grid grid-cols-12 items-center py-3 border-t border-ink-200 first-of-type:border-t-0 cursor-pointer hover:bg-ink-50" onclick="go('${href}')">
+    <div class="col-span-1 font-mono text-xs">${id}</div>
+    <div class="col-span-5 truncate font-semibold">${t}</div>
+    <div class="col-span-4 text-sm text-ink-500">${sig}</div>
+    <div class="col-span-2"><span class="chip bg-${c}-100 text-${c}-700">${sev}</span></div>
+  </div>`;}
+
+function assetTr(id,name,sig,sev,win){const c=sev==='High'?'danger':sev==='Medium'?'warn':'ok';return `
+  <tr class="hover:bg-ink-50 cursor-pointer" onclick="go('#/maint/asset/${id}')">
+    <td class="p-3 font-semibold">${name}</td>
+    <td class="p-3 text-ink-500">${sig}</td>
+    <td class="p-3"><span class="chip bg-${c}-100 text-${c}-700">${sev}</span></td>
+    <td class="p-3 text-ink-500">${win}</td>
+    <td class="p-3 text-right"><button class="btn btn-ghost h-8 px-3 text-xs">Open</button></td>
+  </tr>`;}
+
+function assetTile(id,t,h,sev){const c=sev==='High'?'danger':sev==='Medium'?'warn':'ok';return `
+  <div class="card p-4 cursor-pointer hover:shadow-soft" onclick="go('#/maint/asset/EX-104')">
+    <div class="flex items-center justify-between">
+      <div class="font-mono text-xs text-ink-500">${id}</div>
+      <span class="chip bg-${c}-100 text-${c}-700">${sev}</span>
+    </div>
+    <div class="font-bold mt-2">${t}</div>
+    <div class="text-xs text-ink-500">${h}</div>
+  </div>`;}
+
+function inspRow(id,t,when,sev){const c=sev==='High'?'danger':sev==='Medium'?'warn':'ok';return `
+  <div class="grid grid-cols-12 items-center py-3 border-t border-ink-200 first-of-type:border-t-0">
+    <div class="col-span-1 font-mono text-xs">${id}</div>
+    <div class="col-span-6">${t}</div>
+    <div class="col-span-3 text-sm text-ink-500">${when}</div>
+    <div class="col-span-2"><span class="chip bg-${c}-100 text-${c}-700">${sev}</span></div>
+  </div>`;}
+
+function inspTr(id,t,when,href){return `
+  <tr class="hover:bg-ink-50 cursor-pointer" onclick="go('${href}')">
+    <td class="p-3 font-mono text-xs">${id}</td>
+    <td class="p-3 font-semibold">${t}</td>
+    <td class="p-3 text-ink-500">${when}</td>
+    <td class="p-3 text-right"><button class="btn btn-ghost h-8 px-3 text-xs">Open</button></td>
+  </tr>`;}
+
+function msRow(id,t,st,tone,href){const c={ok:'ok',warn:'warn'}[tone]||'ok';return `
+  <div class="grid grid-cols-12 items-center py-3 border-t border-ink-200 first-of-type:border-t-0">
+    <div class="col-span-1 font-mono text-xs">${id}</div>
+    <div class="col-span-7">${t}</div>
+    <div class="col-span-3"><span class="chip bg-${c}-100 text-${c}-700">${st}</span></div>
+    <div class="col-span-1 text-right">${href?`<button class="btn btn-ghost h-8 px-3 text-xs" onclick="go('${href}')">Open</button>`:''}</div>
+  </div>`;}
+
+function packetRow(id,t,m,tone){const c={ok:'ok',warn:'warn'}[tone]||'ok';return `
+  <div class="grid grid-cols-12 items-center py-3 border-t border-ink-200 first-of-type:border-t-0">
+    <div class="col-span-2 font-mono text-xs">${id}</div>
+    <div class="col-span-6">${t}</div>
+    <div class="col-span-4 text-sm"><span class="chip bg-${c}-100 text-${c}-700">${m}</span></div>
+  </div>`;}
+
+function noteRow(t,m,tone){const c={ok:'ok',warn:'warn',danger:'danger'}[tone]||'ok';return `
+  <div class="flex items-center gap-3 p-4">
+    <div class="w-9 h-9 rounded-lg bg-${c}-100 text-${c}-700 grid place-items-center">${I('bell','w-4 h-4')}</div>
+    <div class="flex-1"><div class="font-semibold">${t}</div><div class="text-xs text-ink-500">${m}</div></div>
+    <button class="btn btn-ghost h-8 px-3 text-xs">Open</button>
+  </div>`;}
+
+function taskRow(id,t,when,sev){const c=sev==='High'?'danger':sev==='Medium'?'warn':sev==='Low'?'ok':'ok';return `
+  <div class="card p-4 flex items-center gap-4">
+    <div class="font-mono text-xs text-ink-500 w-16">${id}</div>
+    <div class="flex-1"><div class="font-semibold">${t}</div><div class="text-xs text-ink-500">${when}</div></div>
+    <span class="chip bg-${c}-100 text-${c}-700">${sev}</span>
+    <button class="btn btn-ghost h-8 px-3 text-xs">${I('play','w-3.5 h-3.5')} Start</button>
+  </div>`;}
+
+function siteCard(t,m,st){const ok=st==='OK';return `
+  <button onclick="go('#/checkin/geofence')" class="w-full text-left card p-4 flex items-center gap-3 hover:shadow-soft ${ok?'':'opacity-60'}">
+    <div class="w-10 h-10 rounded-xl bg-ink-100 grid place-items-center">${I('pin','w-5 h-5')}</div>
+    <div class="flex-1"><div class="font-semibold">${t}</div><div class="text-xs text-ink-500">${m}</div></div>
+    <span class="chip ${ok?'bg-ok-100 text-ok-700':'bg-danger-100 text-danger-700'}">${st}</span>
+  </button>`;}
+
+function credRow(t,m,tone){const c={ok:'ok',warn:'warn',danger:'danger'}[tone];return `
+  <div class="flex items-center gap-3 p-3 rounded-xl border border-ink-200">
+    <div class="w-9 h-9 rounded-lg bg-${c}-100 text-${c}-700 grid place-items-center">${I('shield','w-4 h-4')}</div>
+    <div class="flex-1"><div class="font-semibold">${t}</div><div class="text-xs text-ink-500">${m}</div></div>
+    <span class="chip bg-${c}-100 text-${c}-700">${tone==='ok'?'Valid':'Check'}</span>
+  </div>`;}
+
+function workerRow(name,trade,cert,tone){const c={ok:'ok',warn:'warn'}[tone]||'ok';return `
+  <div class="flex items-center gap-3 py-3 border-t border-ink-200 first-of-type:border-t-0">
+    <div class="w-9 h-9 rounded-full bg-ink-900 text-white grid place-items-center text-xs font-bold">${initials(name)}</div>
+    <div class="flex-1"><div class="font-semibold">${name}</div><div class="text-xs text-ink-500">${trade} · ${cert}</div></div>
+    <span class="chip bg-${c}-100 text-${c}-700">${tone==='ok'?'Eligible':'Warning'}</span>
+  </div>`;}
+
+function zoneRow(t,st,tone,on){const c={ok:'ok',warn:'warn',danger:'danger'}[tone];return `
+  <div class="flex items-center gap-3 py-3 border-t border-ink-200 first-of-type:border-t-0">
+    <div class="w-9 h-9 rounded-lg bg-${c}-100 text-${c}-700 grid place-items-center">${I('lock','w-4 h-4')}</div>
+    <div class="flex-1"><div class="font-semibold">${t}</div><div class="text-xs text-ink-500">${st}</div></div>
+    <label class="inline-flex items-center cursor-pointer">
+      <input type="checkbox" ${on?'checked':''} class="sr-only peer">
+      <div class="w-10 h-6 bg-ink-200 rounded-full peer-checked:bg-danger-500 relative transition">
+        <div class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition peer-checked:translate-x-4"></div>
+      </div>
+    </label>
+  </div>`;}
+
+function lifeNode(id,t,st,tone,href){const c={ok:'ok',warn:'warn',muted:'ink'}[tone]||'ok';return `
+  <li class="relative">
+    <div class="absolute -left-[31px] top-1 w-4 h-4 rounded-full bg-${c}-500 ring-4 ring-${c}-100"></div>
+    <div class="flex items-center justify-between">
+      <div>
+        <div class="text-xs font-mono text-ink-500">${id}</div>
+        <div class="font-semibold">${t}</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="chip bg-${c==='ink'?'ink':c}-100 text-${c==='ink'?'ink-700':c+'-700'}">${st}</span>
+        ${href!=='#'?`<button class="btn btn-ghost h-8 px-3 text-xs" onclick="go('${href}')">Open</button>`:''}
+      </div>
+    </div>
+  </li>`;}
+
+function chkRow(t,m,tone){const c={ok:'ok',warn:'warn'}[tone];return `
+  <div class="flex items-center gap-3 py-3">
+    <div class="w-9 h-9 rounded-lg bg-${c}-100 text-${c}-700 grid place-items-center">${I(tone==='ok'?'check':'alert','w-4 h-4')}</div>
+    <div class="flex-1"><div class="font-semibold">${t}</div><div class="text-xs text-ink-500">${m}</div></div>
+  </div>`;}
+
+function pkgRow(t,m){return `
+  <div class="rounded-xl border border-ink-200 p-3 flex items-center gap-3">
+    <div class="w-9 h-9 rounded-lg bg-ink-100 grid place-items-center">${I('file','w-4 h-4')}</div>
+    <div><div class="font-semibold text-sm">${t}</div><div class="text-xs text-ink-500">${m}</div></div>
+  </div>`;}
+
+function certRow(name,cert,note,tone){const c={ok:'ok',warn:'warn',danger:'danger'}[tone];return `
+  <div class="flex items-center gap-3 p-4 border-t border-ink-200 first-of-type:border-t-0">
+    <div class="w-9 h-9 rounded-lg bg-${c}-100 text-${c}-700 grid place-items-center">${I('shield','w-4 h-4')}</div>
+    <div class="flex-1"><div class="font-semibold">${name}</div><div class="text-xs text-ink-500">${cert} · ${note}</div></div>
+    <span class="chip bg-${c}-100 text-${c}-700">${tone==='ok'?'OK':tone==='warn'?'Soon':'Action'}</span>
+  </div>`;}
+
+function userRow(name,role,st){return `
+  <div class="flex items-center gap-3 py-3 border-t border-ink-200 first-of-type:border-t-0">
+    <div class="w-9 h-9 rounded-full bg-ink-900 text-white grid place-items-center text-xs font-bold">${initials(name)}</div>
+    <div class="flex-1"><div class="font-semibold">${name}</div><div class="text-xs text-ink-500">${role}</div></div>
+    <span class="chip ${st==='Active'?'bg-ok-100 text-ok-700':'bg-warn-100 text-warn-700'}">${st}</span>
+    <button class="btn btn-ghost h-8 px-3 text-xs">Edit</button>
+  </div>`;}
+
+function kvRow(k,v){return `<div class="flex justify-between py-1.5"><span class="text-ink-500">${k}</span><span class="font-semibold">${v}</span></div>`;}
+
+function assignRow(id,t,trade){return `
+  <div class="flex items-center gap-3 py-3 border-t border-ink-200 first-of-type:border-t-0">
+    <div class="font-mono text-xs w-16">${id}</div>
+    <div class="flex-1"><div class="font-semibold">${t}</div><div class="text-xs text-ink-500">${trade}</div></div>
+    <button class="btn btn-ghost h-8 px-3 text-xs" onclick="go('#/safety/hazards/H-2031/assign')">Assign</button>
+  </div>`;}
+
+function assignCol(t,items){return `
+  <div class="card p-4">
+    <div class="flex items-center justify-between mb-2"><h3 class="font-bold">${t}</h3><span class="chip bg-ink-100 text-ink-700">${items.length}</span></div>
+    ${items.map(([id,desc,sev])=>{const c=sev==='High'?'danger':sev==='Medium'?'warn':'ok';return `
+      <div class="rounded-xl border border-ink-200 p-3 mb-2">
+        <div class="text-xs font-mono text-ink-500">${id}</div>
+        <div class="font-semibold text-sm">${desc}</div>
+        <span class="chip bg-${c}-100 text-${c}-700 mt-1">${sev}</span>
+      </div>`}).join('')}
+  </div>`;}
+
+function docTr(t,m,k,st){return `
+  <tr class="hover:bg-ink-50">
+    <td class="p-3 font-semibold">${t}</td>
+    <td class="p-3 text-ink-500">${m}</td>
+    <td class="p-3">${k}</td>
+    <td class="p-3"><span class="chip bg-ok-100 text-ok-700">${st}</span></td>
+  </tr>`;}
+
+function audit(t,who,what){return `
+  <div class="flex gap-3 p-4">
+    <div class="text-xs text-ink-500 font-mono w-12">${t}</div>
+    <div class="flex-1"><b>${who}</b> ${what}</div>
+  </div>`;}
+
+function stepper(steps,active){return `
+  <div class="card p-3 mb-4 flex items-center gap-1 overflow-x-auto scroll-thin">
+    ${steps.map((s,i)=>`
+      <div class="flex items-center gap-1 whitespace-nowrap text-xs ${i<=active?'text-ink-900':'text-ink-500'}">
+        <span class="w-5 h-5 rounded-full grid place-items-center font-bold ${i<active?'bg-ok-500 text-white':i===active?'bg-brand-500 text-ink-900':'bg-ink-100 text-ink-500'}">${i<active?'✓':i+1}</span>
+        ${s}
+      </div>
+      ${i<steps.length-1?`<div class="w-6 h-px bg-ink-200"></div>`:''}
+    `).join('')}
+  </div>`;}
+
+function asideExpandedUC(title, steps){return `
+  <div class="card p-5">
+    <div class="text-xs font-bold text-brand-700 bg-brand-100 inline-block px-2 py-0.5 rounded-full">Expanded UC</div>
+    <h3 class="font-bold mt-2">${title}</h3>
+    <ol class="mt-3 text-sm space-y-1 text-ink-700 list-decimal pl-4">${steps.map(s=>`<li>${s}</li>`).join('')}</ol>
+  </div>`;}
+
+function siteMapSVG(active=false,hazard=false){return `
+  <svg viewBox="0 0 400 220" class="w-full h-full">
+    <defs>
+      <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+        <path d="M20 0L0 0 0 20" stroke="rgba(255,255,255,.06)" fill="none"/>
+      </pattern>
+    </defs>
+    <rect width="400" height="220" fill="url(#grid)"/>
+    <rect x="60" y="40" width="120" height="80" fill="#1F2937" stroke="#334155"/>
+    <rect x="190" y="60" width="80" height="120" fill="#1F2937" stroke="#334155"/>
+    <rect x="280" y="40" width="80" height="60" fill="#1F2937" stroke="#334155"/>
+    <text x="120" y="85" fill="#94A3B8" font-size="10" text-anchor="middle">Block A</text>
+    <text x="230" y="125" fill="#94A3B8" font-size="10" text-anchor="middle">Tower</text>
+    <text x="320" y="75" fill="#94A3B8" font-size="10" text-anchor="middle">Yard</text>
+    ${active?`<circle cx="230" cy="125" r="34" fill="rgba(34,197,94,.18)" stroke="#22C55E" stroke-dasharray="4 3"/>
+    <circle cx="230" cy="125" r="6" fill="#22C55E"/>`:''}
+    ${hazard?`<circle cx="200" cy="80" r="20" fill="rgba(239,68,68,.25)" stroke="#EF4444"/>
+    <text x="200" y="84" fill="#EF4444" font-size="14" text-anchor="middle" font-weight="bold">!</text>`:''}
+  </svg>`;}
+
+function chartSVG(){
+  const pts = Array.from({length:30},(_,i)=>{
+    const y = 80 - (Math.sin(i/3)*15 + (i>22?(i-22)*5:0) + Math.random()*4);
+    return [i*13+5, y];
+  });
+  const d = pts.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ');
+  return `<svg viewBox="0 0 400 120" class="w-full"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F5C518" stop-opacity=".5"/><stop offset="100%" stop-color="#F5C518" stop-opacity="0"/></linearGradient></defs>
+    <path d="${d} L 395 120 L 5 120 Z" fill="url(#g1)"/>
+    <path d="${d}" fill="none" stroke="#CA9A04" stroke-width="2"/>
+    <line x1="0" y1="40" x2="400" y2="40" stroke="#EF4444" stroke-dasharray="3 3"/>
+    <text x="395" y="36" font-size="10" fill="#EF4444" text-anchor="end">Threshold</text>
+  </svg>`;}
+
+function sparkline(){
+  const pts = Array.from({length:14},(_,i)=>[i*22+10, 60-Math.random()*40]);
+  const d = pts.map((p,i)=>(i?'L':'M')+p[0]+' '+p[1]).join(' ');
+  return `<svg viewBox="0 0 320 80" class="w-full mt-3"><path d="${d}" stroke="#0F172A" stroke-width="2" fill="none"/></svg>`;}
+
+function gantt(){
+  const rows = [
+    ['Concrete pour Zone B', 'bg-brand-500', 6, 8],
+    ['Steel fixing L3',       'bg-ink-700',   2, 6],
+    ['Logistics — lift A',     'bg-ok-500',    10, 3],
+    ['EX-104 AI window',       'bg-danger-500',6.5, 2],
+    ['EX-104 alt window',      'bg-warn-500',  9, 2],
+  ];
+  return `<div class="mt-3 overflow-x-auto scroll-thin">
+    <div class="min-w-[640px]">
+      <div class="grid grid-cols-12 text-[10px] text-ink-500 mb-1">
+        ${Array.from({length:12}).map((_,i)=>`<div class="text-center">${i+8}:00</div>`).join('')}
+      </div>
+      ${rows.map(r=>`
+        <div class="flex items-center gap-2 mb-1">
+          <div class="w-44 text-sm">${r[0]}</div>
+          <div class="relative flex-1 h-7 bg-ink-100 rounded-md">
+            <div class="absolute top-1 bottom-1 ${r[1]} rounded-md" style="left:${(r[2]/12)*100}%;width:${(r[3]/12)*100}%"></div>
+          </div>
+        </div>`).join('')}
+    </div>
+  </div>`;}
+
+function toast(m){
+  const el = document.createElement('div');
+  el.className='fixed bottom-6 right-6 bg-ink-900 text-white px-4 py-3 rounded-xl shadow-soft z-50 fade-in';
+  el.textContent=m;document.body.appendChild(el);
+  setTimeout(()=>el.remove(),1800);
+}
+
+/* ============================================================
+ *  router
+ * ============================================================ */
+const routes = {
+  '': ScreenLogin, '/': ScreenLogin, '/register': ScreenRegister,
+  '/dashboard': ScreenDashboard, '/notifications': ScreenNotifications, '/profile': ScreenProfile,
+  /* worker / check-in */
+  '/checkin': ScreenCheckin, '/checkin/geofence': ScreenCheckinGeofence,
+  '/checkin/credentials': ScreenCheckinCreds, '/checkin/confirm': ScreenCheckinConfirm,
+  '/checkin/exception/outzone': ()=>ScreenCheckinException('outzone'),
+  '/checkin/exception/cert': ()=>ScreenCheckinException('cert'),
+  '/tasks': ScreenTasks,
+  /* hazard */
+  '/hazard/new': ScreenHazardNew, '/hazard/submitted': ScreenHazardSubmitted,
+  '/hazard/resolve': ScreenHazardResolve, '/hazard/closed': ScreenHazardClosed,
+  '/safety/hazards': ScreenSafetyHazards, '/safety/hazards/H-2031': ScreenSafetyHazardDetail,
+  '/safety/hazards/H-2031/assign': ScreenHazardAssign,
+  '/safety/zones': ScreenSafetyZones, '/safety/reports': ScreenSafetyReports,
+  /* maintenance */
+  '/maint/alerts': ScreenMaintAlerts, '/maint/asset/EX-104': ScreenAssetDetail,
+  '/maint/asset/EX-104/schedule': ScreenAssetSchedule, '/maint/asset/EX-104/confirm': ScreenAssetConfirm,
+  '/maint/assets': ScreenMaintAssets, '/maint/heatmap': ScreenHeatmap,
+  /* supervisor */
+  '/super/lifecycle': ScreenLifecycle, '/super/milestone/M-07': ScreenMilestone,
+  '/super/milestone/M-07/packet': ScreenMilestonePacket,
+  '/super/milestone/M-07/request': ScreenMilestoneRequest,
+  '/super/milestone/M-07/done': ScreenMilestoneDone,
+  '/super/docs': ScreenSuperDocs,
+  /* inspector */
+  '/insp/queue': ScreenInspQueue, '/insp/IR-1124': ScreenInspResult,
+  /* admin */
+  '/admin': ScreenAdmin, '/admin/audit': ScreenAudit,
+  /* foreman */
+  '/foreman/assign': ScreenForemanAssign, '/foreman/cert': ScreenForemanCert,
+  /* map */
+  '/map': ScreenMap
+};
+
+function render(){
+  const path = location.hash.replace(/^#/,'') || '/';
+  if(!State.role && path!=='/' && path!=='/register'){ go('#/'); return; }
+  const fn = routes[path] || ScreenLogin;
+  document.getElementById('app').innerHTML = fn();
+  window.scrollTo(0,0);
+}
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='?') go('#/map');
+});
+
+render();
+</script>
+</body>
+</html>
